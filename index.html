@@ -2569,75 +2569,258 @@ function inferSupportProfile(p) {
   return supports;
 }
 
-function buildOperationalDraftForCP(cp, p, idx, pelaksana, supports) {
+function getAssessmentGapForCP(cp, p) {
   const el = (cp.elemen || '').toLowerCase();
   const mp = (cp.mapel || '').toLowerCase();
-  const media = supports[0] || 'media belajar yang relevan';
-  let behavior = `menunjukkan keterampilan inti pada elemen ${cp.elemen} (${cp.mapel})`;
-  let aktivitas = `Latihan terstruktur menggunakan ${media}, pemodelan langsung oleh guru, praktik terbimbing bertahap, serta penguatan positif.`;
-  let kode = 'D, P';
-  let formatif = 'Observasi dan ceklis unjuk kerja mingguan (2x/minggu)';
-  let sumatif = 'Unjuk kerja praktik sesuai indikator pada akhir periode';
+  let pool = [];
+  if (el.includes('membaca') || el.includes('memirsa')) pool = p.akademik.filter(a => a.domain === 'Membaca');
+  else if (el.includes('menulis')) pool = p.akademik.filter(a => a.domain === 'Menulis');
+  else if (el.includes('bilangan') || el.includes('pengukuran') || el.includes('geometri') || el.includes('analisis data')) pool = p.akademik.filter(a => a.domain === 'Berhitung');
+  else if (el.includes('komunikasi') || el.includes('berbicara') || el.includes('menyimak')) pool = p.nonakademik.filter(n => n.area.toLowerCase().includes('komunikasi') || n.area.toLowerCase().includes('sikap'));
+  else if (el.includes('merawat') || el.includes('mengurus') || el.includes('menolong')) pool = p.nonakademik.filter(n => n.area.toLowerCase().includes('kemandirian'));
+  else if (el.includes('gerak')) pool = p.nonakademik.filter(n => n.area.toLowerCase().includes('fisik'));
+  else if (el.includes('interaksi') || mp.includes('pancasila')) pool = p.nonakademik.filter(n => n.area.toLowerCase().includes('sosial'));
 
+  const belum = pool.filter(x => x.status === 'Belum dapat dilakukan').length;
+  const bantu = pool.filter(x => x.status === 'Dapat dilakukan dengan bantuan').length;
+  const mampu = pool.filter(x => x.status === 'Dapat dilakukan').length;
+  const score = belum * 2 + bantu; // Semakin besar kesenjangan, semakin banyak TP bertahap
+  return { belum, bantu, mampu, score, totalPool: pool.length };
+}
+
+function getSmartTPTemplates(cp, p, supports) {
+  const el = (cp.elemen || '').toLowerCase();
+  const mp = (cp.mapel || '').toLowerCase();
+  const mediaUtama = supports[0] || 'media belajar konkret/visual';
+  const fading = 'Kurangi bantuan bertahap dari pemodelan langsung (D) → petunjuk visual/isyarat (P) → arahan singkat (Bv) hingga mandiri (+).';
+  const gap = getAssessmentGapForCP(cp, p);
+  // Tentukan jumlah TP secara adaptif berdasarkan kesenjangan asesmen (1–3 TP bertahap)
+  const targetCount = gap.score >= 4 ? 3 : (gap.score >= 1 || gap.totalPool === 0 ? 2 : 1);
+
+  let steps = [];
   if (el.includes('membaca') || el.includes('memirsa')) {
-    behavior = 'membaca/memirsa kata sederhana dan mencocokkannya dengan gambar atau makna sehari-hari';
-    aktivitas = 'Permainan mencocokkan kartu kata dengan gambar benda di sekitar kelas, latihan membaca kata bertahap dengan bimbingan visual.';
-    kode = 'D, P';
+    steps = [
+      {
+        tp: `Peserta didik mampu mengidentifikasi nama benda dan kata sederhana sehari-hari melalui gambar berlabel.`,
+        materi: `• Kosakata benda di lingkungan kelas (buku, meja, kursi, tas)\n• Pengenalan gambar benda nyata dan kartu kata\n• Pencocokan gambar dengan kata yang sesuai`,
+        aktivitas: `Guru: memperlihatkan benda/gambar sambil menunjuk label kata. Peserta didik: menunjuk dan memasangkan kartu kata ke gambar. Bantuan: D & P. Media: kartu gambar berlabel. Pengurangan bantuan: ${fading}`,
+        metode: 'Demonstrasi visual & pencocokan langsung (matching)',
+        media: 'Kartu kata bergambar, benda nyata di kelas, papan tempel',
+        indikator: `Perilaku: memasangkan kartu kata dengan gambar benda. Kriteria saran: 3 dari 4 percobaan tepat (75% — dapat disesuaikan tim). Bantuan: P/Bv. Kondisi: tugas individual dengan ${mediaUtama}.`,
+        waktu: gap.belum > 1 ? '3–4 minggu' : '2–3 minggu'
+      },
+      {
+        tp: `Peserta didik mampu membaca nyaring atau mengisyaratkan 5–8 kata sederhana dari kartu bacaan tanpa tertukar.`,
+        materi: `• Pemenggalan suku kata terbuka sederhana (ba-ju, bu-ku, me-ja)\n• Membaca kata dua suku kata bermakna\n• Penyebutan/pengisyaratan makna kata yang dibaca`,
+        aktivitas: `Guru: memodelkan pembacaan suku kata satu per satu. Peserta didik: menirukan lalu membaca mandiri kartu kata yang diacak. Bantuan: D & Bv. Media: kartu suku kata warna. Pengurangan bantuan: ${fading}`,
+        metode: 'Latihan terstruktur (drill bermakna) & multisensori',
+        media: 'Kartu suku kata berwarna, buku bacaan mini bergambar',
+        indikator: `Perilaku: membaca/mengisyaratkan kata sederhana dengan tepat. Kriteria saran: 4 dari 5 kata terbaca benar (80% — sesuaikan kondisi awal). Bantuan: Bv minimal. Kondisi: ruang kelas tenang.`,
+        waktu: '3–4 minggu'
+      },
+      {
+        tp: `Peserta didik mampu memahami pesan dari kalimat sederhana 2–3 kata melalui pemilihan gambar atau tindakan sesuai.`,
+        materi: `• Kalimat fungsional pendek (mis. "Ambil buku", "Duduk di kursi")\n• Hubungan kata kerja sederhana dengan gambar tindakan\n• Respons tepat terhadap teks pendek`,
+        aktivitas: `Guru: menunjukkan kalimat pendek lalu memberi contoh tindakan. Peserta didik: membaca dan memilih gambar/melakukan tindakan sesuai isi kalimat. Bantuan: P/Bv. Media: strip kalimat & kartu aksi. Pengurangan bantuan: ${fading}`,
+        metode: 'Pembelajaran kontekstual & permainan edukatif',
+        media: 'Strip kalimat, kartu aksi bergambar, LKPD sederhana',
+        indikator: `Perilaku: memilih gambar/tindakan sesuai kalimat 2–3 kata. Kriteria saran: 3 dari 4 kalimat tepat (75% — sesuaikan tim). Bantuan: minimal/mandiri. Kondisi: tanpa gangguan visual berlebih.`,
+        waktu: '4–5 minggu'
+      }
+    ];
   } else if (el.includes('menulis')) {
-    behavior = 'menulis atau menyalin kata/kalimat sederhana secara terbaca sesuai tahap kemampuannya';
-    aktivitas = 'Latihan pra-menulis/menebalkan garis, menyalin kata bermakna dari contoh dekat, dan menulis kata terkait aktivitas harian.';
-    kode = 'Bf, D';
-  } else if (el.includes('menyimak')) {
-    behavior = 'merespons instruksi sederhana (1–2 langkah) secara tepat';
-    aktivitas = 'Latihan mengikuti arahan sederhana dengan dukungan isyarat/gambar dan tanya jawab singkat tentang cerita/peristiwa visual.';
-    kode = 'D, P, Bv';
-  } else if (el.includes('berbicara') || el.includes('komunikasi')) {
-    behavior = 'menyampaikan keinginan, jawaban, atau pesan sederhana secara lisan/isyarat/media komunikasi';
-    aktivitas = 'Percakapan kontekstual singkat menggunakan kartu/situasi nyata di kelas dan bermain peran sederhana.';
-    kode = 'D, Bv';
+    steps = [
+      {
+        tp: `Peserta didik mampu menebalkan pola garis dan huruf dasar dengan posisi alat tulis yang nyaman.`,
+        materi: `• Cara memegang alat tulis yang stabil\n• Latihan garis lurus, lengkung, dan zigzag\n• Penebalan huruf vokal dan konsonan besar`,
+        aktivitas: `Guru: memodelkan pegangan pensil dan arah goresan. Peserta didik: menebalkan garis putus-putus pada lembar latihan. Bantuan: Bf & D. Media: pensil ergonomis & LKPD berpola. Pengurangan bantuan: ${fading}`,
+        metode: 'Demonstrasi bertahap & latihan motorik halus',
+        media: 'Pensil segitiga/grip ergonomis, LKPD garis putus-putus besar',
+        indikator: `Perilaku: menebalkan garis/huruf mengikuti pola. Kriteria saran: minimal 70% goresan berada dekat garis pola (sesuaikan tim). Bantuan: Bf ringan → D. Kondisi: duduk stabil di meja belajar.`,
+        waktu: '2–3 minggu'
+      },
+      {
+        tp: `Peserta didik mampu menyalin kata sederhana dari contoh dekat menjadi tulisan yang terbaca.`,
+        materi: `• Menyalin huruf penyusun kata benda akrab\n• Jarak antar huruf dan kerapian arah kiri ke kanan\n• Kata sederhana 2 suku kata (ibu, buku, bola)`,
+        aktivitas: `Guru: menuliskan contoh kata di papan mini tepat di depan siswa. Peserta didik: menyalin kata satu per satu. Bantuan: D & P. Media: papan tulis mini & buku bergaris lebar. Pengurangan bantuan: ${fading}`,
+        metode: 'Modeling & praktik terbimbing',
+        media: 'Papan tulis mini, buku bergaris lebar, kartu contoh kata',
+        indikator: `Perilaku: menyalin 3–5 kata sederhana secara terbaca. Kriteria saran: 3 dari 4 kata tersalin lengkap (75% — sesuaikan tim). Bantuan: P/Bv. Kondisi: contoh dekat di atas meja.`,
+        waktu: '3–4 minggu'
+      },
+      {
+        tp: `Peserta didik mampu menuliskan kata atau kalimat sederhana secara mandiri terkait pengalaman harian.`,
+        materi: `• Penulisan kata tanpa melihat contoh langsung\n• Penyusunan kalimat pendek 2–3 kata\n• Penggunaan huruf kapital awal dan titik sederhana`,
+        aktivitas: `Guru: memperlihatkan gambar aktivitas harian. Peserta didik: menuliskan kata/kalimat singkat yang mewakili gambar. Bantuan: Bv minimal. Media: lembar gambar bercerita. Pengurangan bantuan: ${fading}`,
+        metode: 'Pembelajaran berbasis pengalaman & umpan balik langsung',
+        media: 'Kartu gambar kegiatan harian, lembar tulis bergaris',
+        indikator: `Perilaku: menulis kalimat/kata pendek bermakna. Kriteria saran: 2–3 kalimat terbaca (sesuaikan kemampuan awal). Bantuan: Bv minimal/mandiri (+). Kondisi: waktu cukup tanpa tergesa.`,
+        waktu: '4–6 minggu'
+      }
+    ];
   } else if (el.includes('bilangan')) {
-    behavior = 'membilang, mengurutkan, atau memasangkan bilangan menggunakan benda konkret';
-    aktivitas = 'Latihan berhitung dengan kancing/balok hitung konkret, menyusun kartu angka secara urut, dan simulasi sederhana.';
-    kode = 'D, P';
+    steps = [
+      {
+        tp: `Peserta didik mampu membilang benda konkret secara berurutan satu per satu tanpa melewati benda.`,
+        materi: `• Konsep korespondensi satu-satu (menunjuk sambil menghitung)\n• Urutan bilangan konkret 1–10\n• Pengelompokan benda sesuai jumlah yang diminta`,
+        aktivitas: `Guru: mencontohkan menyentuh satu benda sambil mengucap/mengisyaratkan angka. Peserta didik: memindahkan benda ke wadah sambil menghitung. Bantuan: D & Bf ringan. Media: kancing/balok hitung. Pengurangan bantuan: ${fading}`,
+        metode: 'Manipulatif konkret (CPA — Concrete phase)',
+        media: 'Kancing besar, balok hitung, wadah pemisah',
+        indikator: `Perilaku: membilang benda konkret urut 1–10. Kriteria saran: tepat pada 3 dari 4 percobaan (75% — sesuaikan tim). Bantuan: D/P. Kondisi: menggunakan benda nyata di meja.`,
+        waktu: gap.belum > 1 ? '3–4 minggu' : '2–3 minggu'
+      },
+      {
+        tp: `Peserta didik mampu memasangkan lambang bilangan dengan jumlah benda konkret yang sesuai.`,
+        materi: `• Pengenalan lambang bilangan 1–20\n• Pencocokan kartu angka dengan kumpulan benda\n• Pengurutan kartu angka dari kecil ke besar`,
+        aktivitas: `Guru: meletakkan kartu angka acak. Peserta didik: mengisi jumlah benda sesuai angka pada kartu lalu mengurutkannya. Bantuan: P & Bv. Media: kartu angka & benda konkret. Pengurangan bantuan: ${fading}`,
+        metode: 'Pencocokan visual & permainan berhitung',
+        media: 'Kartu angka 1–20, balok/stik es krim, garis bilangan lantai',
+        indikator: `Perilaku: memasangkan kartu angka dengan jumlah benda benar. Kriteria saran: 4 dari 5 kartu cocok tepat (80% — sesuaikan tim). Bantuan: P minimal. Kondisi: benda sejenis dan jelas.`,
+        waktu: '3–4 minggu'
+      },
+      {
+        tp: `Peserta didik mampu menyelesaikan operasi penjumlahan atau pengurangan sederhana menggunakan benda konkret.`,
+        materi: `• Konsep menggabung (tambah) dan mengambil (kurang) benda\n• Penjumlahan/pengurangan bilangan hasil maksimal 10–20\n• Penerapan dalam konteks belanja/berbagi sederhana`,
+        aktivitas: `Guru: memberikan soal cerita visual pendek. Peserta didik: menggabungkan/mengambil benda konkret untuk menemukan hasil. Bantuan: D & Bv. Media: papan penjumlahan & kancing. Pengurangan bantuan: ${fading}`,
+        metode: 'Pemecahan masalah konkret & bermain peran',
+        media: 'Papan hitung sederhana, benda konkret, uang mainan (bila relevan)',
+        indikator: `Perilaku: menghitung hasil operasi sederhana dengan benda konkret. Kriteria saran: 3 dari 4 soal benar (75% — sesuaikan tim). Bantuan: Bv minimal/mandiri (+). Kondisi: instruksi singkat bertahap.`,
+        waktu: '4–6 minggu'
+      }
+    ];
   } else if (el.includes('pengukuran') || el.includes('geometri') || el.includes('analisis data')) {
-    behavior = `mengidentifikasi dan membandingkan konsep ${cp.elemen} dengan benda nyata di sekitar`;
-    aktivitas = 'Praktik membandingkan benda nyata (panjang/pendek, berat/ringan, bentuk bangun, atau banyak/sedikit) secara bertahap.';
-    kode = 'D, P';
+    steps = [
+      {
+        tp: `Peserta didik mampu mengidentifikasi perbedaan sifat benda (besar/kecil, panjang/pendek, atau bentuk dasar) secara langsung.`,
+        materi: `• Ciri visual & taktil benda sekitar\n• Pasangan konsep dasar (${cp.elemen})\n• Penunjukan benda sesuai sifat yang diminta`,
+        aktivitas: `Guru: menyandingkan dua benda berbeda ukuran/bentuk. Peserta didik: menunjuk benda sesuai ciri yang disebutkan/diisyaratkan. Bantuan: D & P. Media: benda nyata sekitar kelas. Pengurangan bantuan: ${fading}`,
+        metode: 'Observasi langsung & perbandingan berpasangan',
+        media: 'Benda nyata (pensil panjang/pendek, bola/kotak, wadah berbagai ukuran)',
+        indikator: `Perilaku: menunjuk benda sesuai sifat yang diminta. Kriteria saran: 3 dari 4 pasangan tepat (75% — sesuaikan tim). Bantuan: P/D. Kondisi: dua pilihan benda kontras.`,
+        waktu: '2–3 minggu'
+      },
+      {
+        tp: `Peserta didik mampu mengelompokkan benda ke dalam kategori ${cp.elemen} yang sesuai.`,
+        materi: `• Aturan pengelompokan sederhana\n• Pemilahan benda ke dalam 2–3 wadah kategori\n• Penyebutan/penunjukan hasil pengelompokan`,
+        aktivitas: `Guru: memberi label pada tiap keranjang. Peserta didik: memilah benda ke keranjang sesuai kategori. Bantuan: P minimal. Media: keranjang berlabel & objek konkret. Pengurangan bantuan: ${fading}`,
+        metode: 'Klasifikasi langsung (sorting activity)',
+        media: 'Wadah/keranjang berlabel, kartu bentuk/ukuran, benda sehari-hari',
+        indikator: `Perilaku: memilah minimal 6–8 benda ke kategori benar. Kriteria saran: 75% tepat (sesuaikan tim). Bantuan: Bv minimal. Kondisi: kategori sudah dicontohkan.`,
+        waktu: '3–4 minggu'
+      }
+    ];
   } else if (el.includes('merawat') || el.includes('mengurus') || el.includes('menolong')) {
-    behavior = `mempraktikkan langkah keterampilan ${cp.elemen} dalam rutinitas harian sekolah`;
-    aktivitas = 'Simulasi langsung dan pembiasaan rutin harian menggunakan daftar cek bergambar (task analysis).';
-    kode = 'Bf, D';
-  } else if (el.includes('persepsi bunyi') || el.includes('persepsi irama')) {
-    behavior = `mendeteksi dan merespons sinyal bunyi/irama dasar sesuai sisa pendengaran/ABD`;
-    aktivitas = 'Latihan deteksi dan diskriminasi bunyi/irama bermakna secara bertahap bersama guru PKPBI.';
-    kode = 'D, P';
-  } else if (el.includes('orientasi')) {
-    behavior = 'mengidentifikasi arah, posisi benda, dan bergerak aman di lingkungan sekolah terdekat';
-    aktivitas = 'Latihan kesadaran ruang, penjelajahan rute kelas terarah, dan pengenalan konsep ukuran/arah melalui perabaan.';
-    kode = 'Bf, D, Bv';
-  } else if (el.includes('interaksi') || mp.includes('pancasila')) {
-    behavior = 'mengikuti aktivitas bersama sederhana dan merespons guru/teman secara santun';
-    aktivitas = 'Aktivitas berpasangan/kelompok kecil terstruktur dengan giliran jelas dan pujian segera atas perilaku positif.';
-    kode = 'D, P';
-  } else if (el.includes('gerak')) {
-    behavior = 'melakukan gerakan koordinasi tubuh/jari sederhana dengan aman sesuai kemampuan';
-    aktivitas = 'Latihan gerak terarah berulang singkat dengan jeda istirahat cukup dan alat bantu nyaman.';
-    kode = 'Bf, D';
+    steps = [
+      {
+        tp: `Peserta didik mampu mengenali dan menunjukkan alat yang digunakan dalam kegiatan ${cp.elemen}.`,
+        materi: `• Nama dan fungsi alat bantu kebersihan/kemandirian\n• Identifikasi alat yang aman dan sesuai kebutuhan\n• Penyimpanan alat di tempat semula`,
+        aktivitas: `Guru: memperagakan fungsi tiap alat. Peserta didik: mengambil dan menunjukkan alat sesuai kebutuhan. Bantuan: D & P. Media: alat asli & kartu gambar. Pengurangan bantuan: ${fading}`,
+        metode: 'Demonstrasi langsung & pengenalan benda nyata',
+        media: 'Peralatan asli (sabun, handuk, sendok, dll.) & kartu visual',
+        indikator: `Perilaku: menunjuk/mengambil alat sesuai fungsi. Kriteria saran: 3 dari 4 alat tepat (75% — sesuaikan tim). Bantuan: D/P. Kondisi: ruang praktik sekolah/toilet.`,
+        waktu: '2–3 minggu'
+      },
+      {
+        tp: `Peserta didik mampu mempraktikkan urutan langkah ${cp.elemen} secara berurutan dengan bantuan minimal.`,
+        materi: `• Urutan langkah kerja (task analysis bergambar)\n• Praktik berulang sesuai rutinitas harian\n• Pemeriksaan kerapian/kebersihan setelah kegiatan`,
+        aktivitas: `Guru: memandu sesuai urutan gambar langkah. Peserta didik: mempraktikkan satu per satu dengan umpan balik langsung. Bantuan: Bf → D → P. Media: poster urutan langkah. Pengurangan bantuan: ${fading}`,
+        metode: 'Task analysis & pembiasaan rutin',
+        media: 'Daftar cek urutan langkah bergambar, perlengkapan praktik langsung',
+        indikator: `Perilaku: menyelesaikan urutan langkah tanpa melewatkan tahap inti. Kriteria saran: minimal 4 dari 5 langkah dilakukan benar (sesuaikan tim). Bantuan: P/Bv minimal. Kondisi: jadwal rutin harian.`,
+        waktu: '4–5 minggu'
+      }
+    ];
+  } else if (el.includes('menyimak') || el.includes('berbicara') || el.includes('komunikasi') || el.includes('persepsi')) {
+    steps = [
+      {
+        tp: `Peserta didik mampu merespons sinyal, sapaan, atau instruksi satu langkah sederhana secara tepat.`,
+        materi: `• Perhatian bersama & kontak mata/fokus visual\n• Makna instruksi 1 langkah ("ambil", "tunjuk", "berdiri")\n• Respons lisan/isyarat/gestur sederhana`,
+        aktivitas: `Guru: memanggil perhatian siswa lalu memberi instruksi singkat disertai isyarat. Peserta didik: merespons sesuai arahan. Bantuan: D & P. Media: kartu instruksi visual. Pengurangan bantuan: ${fading}`,
+        metode: 'Instruksi langsung & komunikasi visual/total',
+        media: 'Kartu instruksi bergambar, benda nyata di sekitar',
+        indikator: `Perilaku: merespons instruksi 1 langkah dengan tepat. Kriteria saran: 3 dari 4 arahan berhasil (75% — sesuaikan tim). Bantuan: P/D. Kondisi: posisi duduk menghadap guru.`,
+        waktu: '2–3 minggu'
+      },
+      {
+        tp: `Peserta didik mampu menyampaikan kebutuhan atau jawaban sederhana menggunakan media komunikasi yang dikuasai.`,
+        materi: `• Kosakata inti fungsional (mau, tidak, bantu, selesai, toilet)\n• Ekspresi pesan sederhana 1–2 kata/isyarat/kartu\n• Giliran komunikasi dengan guru dan teman`,
+        aktivitas: `Guru: menciptakan situasi meminta/memilih benda favorit. Peserta didik: menggunakan kata/isyarat/kartu untuk menyampaikan pilihan. Bantuan: D & Bv. Media: kartu komunikasi/AAC sederhana. Pengurangan bantuan: ${fading}`,
+        metode: 'Komunikasi fungsional kontekstual (naturalistic teaching)',
+        media: 'Papan/kartu komunikasi visual, benda pilihan yang diminati',
+        indikator: `Perilaku: menyampaikan permintaan/jawaban dengan jelas. Kriteria saran: 3 dari 4 kesempatan direspons tepat (sesuaikan tim). Bantuan: Bv minimal. Kondisi: interaksi langsung di kelas.`,
+        waktu: '3–5 minggu'
+      }
+    ];
+  } else if (el.includes('interaksi') || mp.includes('pancasila') || el.includes('gerak') || el.includes('orientasi')) {
+    steps = [
+      {
+        tp: `Peserta didik mampu mengikuti aturan dan aktivitas awal pada elemen ${cp.elemen} dengan aman.`,
+        materi: `• Pengenalan aturan/posisi/arah dasar yang relevan\n• Contoh tindakan yang diharapkan dalam kegiatan kelas\n• Latihan durasi singkat bertahap`,
+        aktivitas: `Guru: memberi contoh langsung dan aba-aba jelas. Peserta didik: mengikuti gerakan/interaksi secara bergiliran. Bantuan: D & Bf/P sesuai kebutuhan. Media: penanda visual ruang. Pengurangan bantuan: ${fading}`,
+        metode: 'Pemodelan terstruktur & pembiasaan positif',
+        media: 'Penanda lantai/kartu aturan visual, alat bantu sesuai kebutuhan',
+        indikator: `Perilaku: mengikuti aktivitas inti dengan aman dan tertib. Kriteria saran: 3 dari 4 sesi tercapai (sesuaikan tim). Bantuan: D/P. Kondisi: kelompok kecil/individual.`,
+        waktu: '3–4 minggu'
+      },
+      {
+        tp: `Peserta didik mampu mempraktikkan keterampilan ${cp.elemen} secara konsisten dalam kegiatan rutin sekolah.`,
+        materi: `• Penerapan pada situasi baru bersama teman/guru\n• Penguatan kemandirian dan kepercayaan diri\n• Evaluasi kebiasaan positif harian`,
+        aktivitas: `Guru: memfasilitasi kegiatan bersama terstruktur. Peserta didik: mempraktikkan perilaku/gerak yang telah dilatih. Bantuan: Bv minimal. Media: lembar penguatan positif. Pengurangan bantuan: ${fading}`,
+        metode: 'Latihan kontekstual & penguatan positif (reinforcement)',
+        media: 'Jadwal visual, kartu pujian/bintang, lingkungan terstruktur',
+        indikator: `Perilaku: menampilkan keterampilan sasaran di rutinitas kelas. Kriteria saran: 4 dari 5 kesempatan konsisten (sesuaikan tim). Bantuan: minimal/mandiri (+). Kondisi: situasi kelas reguler/SLB.`,
+        waktu: '4–5 minggu'
+      }
+    ];
+  } else {
+    steps = [
+      {
+        tp: `Peserta didik mampu mengenali konsep prasyarat utama pada elemen ${cp.elemen} (${cp.mapel}) dengan dukungan media konkret.`,
+        materi: `• Pengenalan kosakata & contoh dasar ${cp.elemen}\n• Observasi contoh nyata di lingkungan sekolah\n• Latihan identifikasi sederhana bertahap`,
+        aktivitas: `Guru: menjelaskan dengan contoh nyata singkat. Peserta didik: menunjuk/memilih contoh yang benar. Bantuan: D & P. Media: ${mediaUtama}. Pengurangan bantuan: ${fading}`,
+        metode: 'Pembelajaran konkret & demonstrasi',
+        media: mediaUtama + ', LKPD visual sederhana',
+        indikator: `Perilaku: mengidentifikasi contoh konsep dasar ${cp.elemen}. Kriteria saran: 3 dari 4 percobaan tepat (75% — sesuaikan tim). Bantuan: D/P. Kondisi: bimbingan individual/kelompok kecil.`,
+        waktu: '3–4 minggu'
+      },
+      {
+        tp: `Peserta didik mampu mempraktikkan keterampilan dasar ${cp.elemen} dalam konteks sederhana sehari-hari.`,
+        materi: `• Langkah aplikasi praktis ${cp.elemen}\n• Latihan terbimbing berulang\n• Refleksi singkat hasil praktik bersama guru`,
+        aktivitas: `Guru: memandu praktik langsung secara bertahap. Peserta didik: mengerjakan tugas fungsional sederhana. Bantuan: Bv minimal. Media: alat/media praktik relevan. Pengurangan bantuan: ${fading}`,
+        metode: 'Praktik terbimbing & kontekstual',
+        media: 'Alat peraga kontekstual & lembar cek capaian',
+        indikator: `Perilaku: menyelesaikan tugas praktik dasar sesuai instruksi. Kriteria saran: 3 dari 4 tugas selesai tepat (sesuaikan tim). Bantuan: Bv minimal/mandiri. Kondisi: waktu cukup dan nyaman.`,
+        waktu: '4–5 minggu'
+      }
+    ];
   }
 
-  return {
-    id: `TP-${String(idx + 1).padStart(2, '0')}`,
+  return steps.slice(0, Math.min(targetCount, steps.length));
+}
+
+function buildMultiTPForCP(cp, p, startIdx, pelaksana, supports) {
+  const templates = getSmartTPTemplates(cp, p, supports);
+  return templates.map((tpl, k) => ({
+    id: `TP-${String(startIdx + k + 1).padStart(2, '0')}`,
     cpUid: cp.uid,
     tujuanPanjang: cp.teks,
-    tujuanPendek: `Dengan dukungan ${media}, peserta didik mampu ${behavior} dengan kriteria keberhasilan minimal 3 dari 4 percobaan (75%) dalam periode 4–6 minggu.`,
-    aktivitas,
+    tujuanPendek: tpl.tp,
+    materi: tpl.materi,
+    aktivitas: tpl.aktivitas,
+    metode: tpl.metode,
+    media: tpl.media,
+    indikator: tpl.indikator,
     tglMulai: p.siswa.tanggalSusun || new Date().toISOString().slice(0, 10),
-    waktuSelesai: '4–6 minggu (ditinjau mingguan; sesuaikan jadwal tim)',
+    waktuSelesai: tpl.waktu,
     pelaksana: pelaksana || 'Guru Kelas / GPK (perlu ditentukan tim)',
-    asesmenFormatif: formatif,
-    asesmenSumatif: sumatif,
-    kodeBantuan: kode
-  };
+    asesmenFormatif: 'Observasi dan ceklis unjuk kerja mingguan sesuai indikator ketercapaian',
+    asesmenSumatif: 'Unjuk kerja praktik / portofolio pada akhir estimasi waktu TP',
+    kodeBantuan: 'D, P'
+  }));
+}
+
+function buildOperationalDraftForCP(cp, p, idx, pelaksana, supports) {
+  return buildMultiTPForCP(cp, p, idx, pelaksana, supports)[0];
 }
 
 function confirmAutoGenerateAll() {
@@ -2649,11 +2832,11 @@ function confirmAutoGenerateAll() {
   }
   if (p.rancangan.items && p.rancangan.items.length > 0) {
     openModal(
-      'Generate Otomatis Langkah 5–8',
-      `<p class="text-sm text-ppitext mb-2">Rancangan PPI Anda sudah memiliki <strong>${p.rancangan.items.length} tujuan</strong>. Pilih tindakan yang diinginkan:</p>
+      'Generate Otomatis Smart TP & Materi (Langkah 5–8)',
+      `<p class="text-sm text-ppitext mb-2">Rancangan PPI Anda sudah memiliki <strong>${p.rancangan.items.length} TP</strong>. Pilih tindakan:</p>
        <ul class="text-xs text-ppimuted list-disc pl-5 space-y-1">
-         <li><strong>Lengkapi yang belum ada:</strong> mempertahankan baris yang sudah Anda edit dan hanya membuat draf untuk CP baru.</li>
-         <li><strong>Buat ulang semua draf:</strong> menyusun ulang seluruh draf TP, analisis, dan laporan orang tua dari data Langkah 1–4.</li>
+         <li><strong>Lengkapi yang belum ada:</strong> mempertahankan baris yang sudah Anda edit dan menghasilkan TP bertahap + materi untuk CP baru atau baris yang masih kosong.</li>
+         <li><strong>Buat ulang semua draf:</strong> menyusun ulang seluruh TP bertahap, materi, aktivitas, metode, media, indikator, estimasi waktu, analisis, dan laporan orang tua.</li>
        </ul>`,
       `<button onclick="closeModal()" class="px-3.5 py-2 rounded-xl border border-ppiborder bg-white text-xs font-semibold">Batal</button>
        <button onclick="closeModal(); runAutoGenerateAll(false);" class="px-3.5 py-2 rounded-xl bg-ppisoft text-ppiprimary border border-ppiaccent text-xs font-bold">Lengkapi yang Belum Ada</button>
@@ -2668,42 +2851,58 @@ function runAutoGenerateAll(overwrite) {
   const p = getActivePPI();
   if (!p) return;
 
-  // 1. Pastikan analisis Langkah 3 terisi
   if (overwrite || !p.analisis.profilSingkat || p.analisis.profilSingkat.trim().length < 15) {
     generateAnalysisFromAssessment();
   }
 
-  // 2. Bangun profil dukungan & karakteristik Langkah 5
   const supports = inferSupportProfile(p);
   const gpkOrTeacher = p.tim.find(t => /gpk|pendidikan khusus|guru kelas/i.test(t.peran)) || p.tim[0];
   const pelaksana = gpkOrTeacher ? `${gpkOrTeacher.nama} — ${gpkOrTeacher.peran}` : '';
 
   if (overwrite || !p.rancangan.karakteristik.trim()) {
-    p.rancangan.karakteristik = p.analisis.profilSingkat || `${p.siswa.inisial || 'Peserta didik'} (${p.sekolah.jenjang}, kelas ${p.siswa.kelas || '-'}) memiliki potensi yang perlu dikembangkan melalui pembelajaran bertahap sesuai hasil asesmen.`;
+    p.rancangan.karakteristik = p.analisis.profilSingkat || `${p.siswa.inisial || 'Peserta didik'} (${p.sekolah.jenjang}, kelas ${p.siswa.kelas || '-'}) memiliki potensi yang perlu dikembangkan secara bertahap sesuai hasil asesmen.`;
   }
   if (overwrite || !p.rancangan.dukunganKhusus.trim()) {
     p.rancangan.dukunganKhusus = supports.join('; ') + '.';
   }
 
-  // 3. Bangun Tujuan Jangka Pendek (TP) operasional untuk setiap CP terpilih
   if (overwrite) {
-    p.rancangan.items = p.selectedCP.map((cp, i) => buildOperationalDraftForCP(cp, p, i, pelaksana, supports));
+    let items = [];
+    p.selectedCP.forEach(cp => {
+      const batch = buildMultiTPForCP(cp, p, items.length, pelaksana, supports);
+      items.push(...batch);
+    });
+    // Cegah duplikasi teks TP
+    const seen = new Set();
+    p.rancangan.items = items.filter(it => {
+      const key = it.tujuanPendek.trim().toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).map((it, idx) => ({ ...it, id: `TP-${String(idx + 1).padStart(2, '0')}` }));
   } else {
     p.selectedCP.forEach(cp => {
-      const exists = p.rancangan.items.some(it => it.cpUid === cp.uid);
-      if (!exists) {
-        p.rancangan.items.push(buildOperationalDraftForCP(cp, p, p.rancangan.items.length, pelaksana, supports));
+      const existingRows = p.rancangan.items.filter(it => it.cpUid === cp.uid);
+      if (existingRows.length === 0) {
+        const batch = buildMultiTPForCP(cp, p, p.rancangan.items.length, pelaksana, supports);
+        p.rancangan.items.push(...batch);
       } else {
-        const it = p.rancangan.items.find(x => x.cpUid === cp.uid);
-        if (!it.tujuanPendek || it.tujuanPendek.trim().length < 10) {
-          const fresh = buildOperationalDraftForCP(cp, p, p.rancangan.items.indexOf(it), pelaksana, supports);
-          Object.assign(it, fresh, { id: it.id });
-        }
+        existingRows.forEach(it => {
+          if (!it.tujuanPendek || it.tujuanPendek.trim().length < 10 || !it.materi) {
+            const tpl = buildOperationalDraftForCP(cp, p, p.rancangan.items.indexOf(it), pelaksana, supports);
+            it.tujuanPendek = it.tujuanPendek && it.tujuanPendek.trim().length >= 10 ? it.tujuanPendek : tpl.tujuanPendek;
+            it.materi = it.materi || tpl.materi;
+            it.aktivitas = it.aktivitas || tpl.aktivitas;
+            it.metode = it.metode || tpl.metode;
+            it.media = it.media || tpl.media;
+            it.indikator = it.indikator || tpl.indikator;
+            it.waktuSelesai = it.waktuSelesai || tpl.waktuSelesai;
+          }
+        });
       }
     });
   }
 
-  // 4. Siapkan baris awal pemantauan sumatif Langkah 8
   if (overwrite) p.monitoring.sumatif = [];
   p.rancangan.items.forEach(it => {
     if (!p.monitoring.sumatif.some(s => s.tp === it.id)) {
@@ -2711,16 +2910,79 @@ function runAutoGenerateAll(overwrite) {
     }
   });
 
-  // 5. Bangun draf Laporan Sederhana kepada Orang Tua (Langkah 8.5)
   if (overwrite || !p.monitoring.laporanOrtu.trim()) {
     const fokus = p.selectedCP.map(c => `${c.mapel} (${c.elemen})`).join(', ');
     const kekuatanSingkat = (p.kebutuhanAwal.kekuatanUtama || 'berpartisipasi aktif dengan dukungan yang tepat').trim();
-    p.monitoring.laporanOrtu = `Halo Bapak/Ibu Wali ${p.siswa.inisial || 'Peserta Didik'},\n\nBerikut rancangan fokus pembelajaran ananda pada periode ini berdasarkan hasil asesmen dan kesepakatan awal:\n- Potensi & kekuatan: ${kekuatanSingkat}\n- Fokus latihan utama: ${fokus}\n- Dukungan yang digunakan di sekolah: ${supports.slice(0, 2).join(' dan ')}.\n\nBapak/Ibu dapat mendampingi ananda di rumah dengan latihan singkat yang menyenangkan selama 5–10 menit setiap hari sesuai kemampuan ananda. Mohon masukan Bapak/Ibu agar rancangan ini dapat kita sempurnakan bersama dalam tim PPI.\n\nTerima kasih atas kerja sama hangatnya.`;
+    p.monitoring.laporanOrtu = `Halo Bapak/Ibu Wali ${p.siswa.inisial || 'Peserta Didik'},\n\nBerikut rancangan fokus pembelajaran ananda pada periode ini (${p.rancangan.items.length} tujuan jangka pendek bertahap):\n- Potensi & kekuatan: ${kekuatanSingkat}\n- Fokus latihan utama: ${fokus}\n- Dukungan yang digunakan di sekolah: ${supports.slice(0, 2).join(' dan ')}.\n\nBapak/Ibu dapat mendampingi ananda di rumah dengan latihan singkat yang menyenangkan selama 5–10 menit setiap hari sesuai kemampuan ananda. Mohon masukan Bapak/Ibu agar rancangan ini dapat kita sempurnakan bersama dalam tim PPI.\n\nTerima kasih atas kerja sama hangatnya.`;
   }
 
   touchPPI(p);
-  toast(`Berhasil menyusun draf Langkah 5–8 untuk ${p.rancangan.items.length} tujuan. Silakan tinjau & sesuaikan bersama tim PPI.`);
+  toast(`Berhasil menyusun ${p.rancangan.items.length} TP bertahap beserta materi, aktivitas, metode, media, indikator, dan estimasi waktu.`);
   navigate('step-5');
+}
+
+function openSmartEditModal(idx, focusField) {
+  const p = getActivePPI();
+  const it = p.rancangan.items[idx];
+  if (!it) return;
+  const titleMap = {
+    all: `Edit ${it.id} — Smart TP & Materi`,
+    materi: `Edit Materi Pembelajaran (${it.id})`,
+    aktivitas: `Edit Aktivitas Pembelajaran (${it.id})`
+  };
+  openModal(
+    titleMap[focusField] || titleMap.all,
+    `<div class="space-y-3 text-xs">
+      ${focusField === 'all' ? `<div><label class="block font-semibold text-ppimuted mb-1">Tujuan Jangka Pendek (TP)</label><textarea id="se-tp" rows="2" class="w-full px-3 py-2 rounded-xl border border-ppiborder">${esc(it.tujuanPendek)}</textarea></div>` : ''}
+      ${(focusField === 'all' || focusField === 'materi') ? `<div><label class="block font-semibold text-ppimuted mb-1">Materi Pembelajaran</label><textarea id="se-materi" rows="4" class="w-full px-3 py-2 rounded-xl border border-ppiborder" placeholder="• Poin materi 1&#10;• Poin materi 2">${esc(it.materi || '')}</textarea></div>` : ''}
+      ${(focusField === 'all' || focusField === 'aktivitas') ? `<div><label class="block font-semibold text-ppimuted mb-1">Aktivitas Pembelajaran (Guru, Siswa, Bantuan, Media, Fading)</label><textarea id="se-aktivitas" rows="4" class="w-full px-3 py-2 rounded-xl border border-ppiborder">${esc(it.aktivitas || '')}</textarea></div>` : ''}
+      ${focusField === 'all' ? `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div><label class="block font-semibold text-ppimuted mb-1">Metode</label><input id="se-metode" type="text" value="${esc(it.metode || '')}" class="w-full px-3 py-2 rounded-xl border border-ppiborder" /></div>
+          <div><label class="block font-semibold text-ppimuted mb-1">Media</label><input id="se-media" type="text" value="${esc(it.media || '')}" class="w-full px-3 py-2 rounded-xl border border-ppiborder" /></div>
+        </div>
+        <div><label class="block font-semibold text-ppimuted mb-1">Indikator Ketercapaian</label><textarea id="se-indikator" rows="2" class="w-full px-3 py-2 rounded-xl border border-ppiborder">${esc(it.indikator || '')}</textarea></div>
+        <div><label class="block font-semibold text-ppimuted mb-1">Estimasi Waktu</label><input id="se-waktu" type="text" value="${esc(it.waktuSelesai || '')}" placeholder="Mis. 3–4 minggu" class="w-full px-3 py-2 rounded-xl border border-ppiborder" /></div>
+      ` : ''}
+    </div>`,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-ppiborder bg-white text-xs font-semibold">Batal</button>
+     <button onclick="saveSmartEdit(${idx}, '${focusField}')" class="px-4 py-2 rounded-xl bg-ppiprimary text-white text-xs font-semibold">Simpan Perubahan</button>`
+  );
+}
+
+function saveSmartEdit(idx, focusField) {
+  const p = getActivePPI();
+  const it = p.rancangan.items[idx];
+  if (!it) return;
+  if (focusField === 'all') {
+    it.tujuanPendek = document.getElementById('se-tp').value.trim();
+    it.materi = document.getElementById('se-materi').value;
+    it.aktivitas = document.getElementById('se-aktivitas').value;
+    it.metode = document.getElementById('se-metode').value;
+    it.media = document.getElementById('se-media').value;
+    it.indikator = document.getElementById('se-indikator').value;
+    it.waktuSelesai = document.getElementById('se-waktu').value;
+  } else if (focusField === 'materi') {
+    it.materi = document.getElementById('se-materi').value;
+  } else if (focusField === 'aktivitas') {
+    it.aktivitas = document.getElementById('se-aktivitas').value;
+  }
+  touchPPI(p);
+  closeModal();
+  toast(`${it.id} berhasil diperbarui.`);
+  render();
+}
+
+function confirmRemoveRancanganRow(idx) {
+  const p = getActivePPI();
+  const it = p.rancangan.items[idx];
+  if (!it) return;
+  openModal(
+    `Hapus ${it.id}?`,
+    `<p class="text-sm">Anda yakin ingin menghapus <strong>${esc(it.id)}</strong> beserta materi dan komponennya?</p>`,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-ppiborder bg-white text-xs font-semibold">Batal</button>
+     <button onclick="closeModal(); removeRancanganRow(${idx});" class="px-4 py-2 rounded-xl bg-ppierror text-white text-xs font-semibold">Ya, Hapus</button>`
+  );
 }
 
 function viewStep5() {
@@ -2820,6 +3082,59 @@ function viewStep5() {
       `}
     </section>
 
+    <section class="ppiku-card p-5 mb-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 class="font-display font-bold text-base text-ppitext">Smart TP &amp; Materi Pembelajaran (Siap Pakai Guru)</h2>
+          <p class="text-xs text-ppimuted">Ringkasan seluruh TP bertahap lengkap dengan materi, aktivitas, metode, media, indikator ketercapaian, dan estimasi waktu.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="addRancanganRow()" class="px-3 py-1.5 rounded-xl bg-ppiprimary text-white text-xs font-semibold">+ Tambah TP</button>
+          <button onclick="confirmAutoGenerateAll()" class="px-3 py-1.5 rounded-xl bg-ppisoft text-ppiprimary border border-ppiaccent text-xs font-semibold">Generate Ulang</button>
+        </div>
+      </div>
+      ${p.rancangan.items.length === 0 ? `<p class="text-center py-6 text-xs text-ppimuted bg-ppibg rounded-xl border border-dashed border-ppiaccent/60">Belum ada TP. Klik <strong>Generate Draf dari CP</strong> atau <strong>+ Tambah TP</strong>.</p>` : `
+      <div class="table-wrap">
+        <table class="w-full text-xs border-collapse">
+          <thead>
+            <tr class="bg-ppisoft/70 border-b border-ppiborder text-left text-ppiprimary uppercase">
+              <th class="p-2.5 w-10">No.</th>
+              <th class="p-2.5 min-w-[170px]">Tujuan Jangka Pendek</th>
+              <th class="p-2.5 min-w-[170px]">Materi Pembelajaran</th>
+              <th class="p-2.5 min-w-[180px]">Aktivitas</th>
+              <th class="p-2.5 min-w-[120px]">Metode</th>
+              <th class="p-2.5 min-w-[120px]">Media</th>
+              <th class="p-2.5 min-w-[170px]">Indikator</th>
+              <th class="p-2.5 min-w-[90px]">Waktu</th>
+              <th class="p-2.5 text-right min-w-[120px]">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${p.rancangan.items.map((item, i) => `
+              <tr class="border-b border-ppiborder/70 align-top">
+                <td class="p-2.5 font-bold text-ppiprimary">${i + 1}<div class="text-[10px] text-ppimuted">${esc(item.id)}</div></td>
+                <td class="p-2.5">${esc(item.tujuanPendek || '-')}</td>
+                <td class="p-2.5 whitespace-pre-line">${esc(item.materi || 'Belum diisi')}</td>
+                <td class="p-2.5">${esc(item.aktivitas || '-')}</td>
+                <td class="p-2.5">${esc(item.metode || '-')}</td>
+                <td class="p-2.5">${esc(item.media || '-')}</td>
+                <td class="p-2.5">${esc(item.indikator || '-')}</td>
+                <td class="p-2.5 font-semibold">${esc(item.waktuSelesai || 'TBD')}</td>
+                <td class="p-2.5 text-right space-y-1">
+                  <div class="flex flex-col items-end gap-1">
+                    <button onclick="openSmartEditModal(${i}, 'all')" class="text-[11px] font-bold text-ppiprimary hover:underline">Edit TP</button>
+                    <button onclick="openSmartEditModal(${i}, 'materi')" class="text-[11px] font-semibold text-[#1E4E79] hover:underline">Edit Materi</button>
+                    <button onclick="openSmartEditModal(${i}, 'aktivitas')" class="text-[11px] font-semibold text-[#4B2E83] hover:underline">Edit Aktivitas</button>
+                    <button onclick="confirmRemoveRancanganRow(${i})" class="text-[11px] font-semibold text-ppierror hover:underline">Hapus TP</button>
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>`}
+    </section>
+
     <section class="ppiku-card p-5">
       <h2 class="font-display font-bold text-base text-ppitext mb-2">5.12 Pengesahan Tim (Tidak Ditandatangani Otomatis)</h2>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3 text-sm">
@@ -2856,6 +3171,10 @@ function addRancanganRow() {
     tglMulai: '',
     waktuSelesai: '',
     pelaksana: p.tim[0] ? `${p.tim[0].nama} — ${p.tim[0].peran}` : '',
+    materi: '',
+    metode: '',
+    media: '',
+    indikator: '',
     asesmenFormatif: '',
     asesmenSumatif: '',
     kodeBantuan: ''
@@ -2923,7 +3242,7 @@ function evaluateCompliance(p) {
     { domain: 'A. Kesesuaian Panduan', status: (p.sekolah.nama && p.tim.length >= 2) ? 'Sesuai' : 'Belum lengkap', note: (p.sekolah.nama && p.tim.length >= 2) ? 'Identitas sekolah & minimal 2 anggota tim PPI tersedia.' : 'Lengkapi nama sekolah dan minimal 2 anggota tim PPI (mis. Guru/GPK dan Orang Tua).', go: 1 },
     { domain: 'B. Kesesuaian Hasil Asesmen', status: (doneAc >= 4 && doneNa >= 4 && p.analisis.profilSingkat.trim().length > 10) ? 'Sesuai' : (doneAc > 0 || doneNa > 0 ? 'Perlu ditinjau' : 'Belum lengkap'), note: `Akademik terisi ${doneAc}/${p.akademik.length}, nonakademik ${doneNa}/${p.nonakademik.length}.`, go: 2 },
     { domain: 'C. Kesesuaian CP', status: !hasCP ? 'Belum lengkap' : (hasAltCP ? 'Perlu ditinjau' : 'Sesuai'), note: !hasCP ? 'Belum ada CP yang ditautkan pada rancangan PPI.' : (hasAltCP ? 'Terdapat CP Alternatif — pastikan mendapat persetujuan tim PPI.' : `${p.selectedCP.length} CP resmi/adaptasi terhubung dengan sumber Kepka 046/H/KR/2025.`), go: 4 },
-    { domain: 'D. Kualitas Tujuan (TP)', status: !hasTP ? 'Belum lengkap' : (hasVague ? 'Perlu ditinjau' : 'Sesuai'), note: !hasTP ? 'Tambahkan minimal 1 Tujuan Jangka Pendek operasional yang lengkap.' : (hasVague ? 'Terdeteksi frasa terlalu umum/kabur pada TP. Revisi menjadi perilaku yang dapat diamati.' : 'Seluruh TP bebas dari daftar kata kabur umum.'), go: 5 },
+    { domain: 'D. Kualitas Tujuan (TP) & Materi', status: !hasTP ? 'Belum lengkap' : (hasVague || p.rancangan.items.some(i => !(i.materi || '').trim()) || new Set(p.rancangan.items.map(i => i.tujuanPendek.trim().toLowerCase())).size < p.rancangan.items.length ? 'Perlu ditinjau' : 'Sesuai'), note: !hasTP ? 'Tambahkan minimal 1 Tujuan Jangka Pendek operasional yang lengkap.' : (hasVague ? 'Terdeteksi frasa kabur pada TP.' : (p.rancangan.items.some(i => !(i.materi || '').trim()) ? 'Beberapa TP belum dilengkapi Materi Pembelajaran. Klik Generate atau Edit Materi di Langkah 5.' : (new Set(p.rancangan.items.map(i => i.tujuanPendek.trim().toLowerCase())).size < p.rancangan.items.length ? 'Terdeteksi TP duplikat. Perbaiki agar setiap TP unik & bertahap.' : `${p.rancangan.items.length} TP unik telah memiliki materi pembelajaran & bebas kata kabur.`))), go: 5 },
     { domain: 'E. Aksesibilitas & Dukungan', status: hasSupport ? 'Sesuai' : 'Perlu ditinjau', note: hasSupport ? 'Dukungan khusus/akomodasi pembelajaran telah dicatat.' : 'Lengkapi catatan dukungan khusus, media, atau akomodasi pada Langkah 5.', go: 5 },
     { domain: 'F. Etika & Privasi Data', status: hasSensitive ? 'Perlu ditinjau' : 'Sesuai', note: hasSensitive ? 'Terdeteksi deretan 16 digit menyerupai NIK. Hapus data pribadi sensitif!' : 'Tidak terdeteksi pola NIK 16 digit. Pastikan dokumen tidak memuat alamat/nomor pribadi.', go: 1 }
   ];
@@ -3078,6 +3397,35 @@ function buildFormalDocumentHTML(p, pkg) {
               <td><strong>F:</strong> ${esc(i.asesmenFormatif || '-')}<br/><strong>S:</strong> ${esc(i.asesmenSumatif || '-')}</td>
             </tr>
           `).join('') : '<tr><td colspan="7">Belum ada rancangan PPI.</td></tr>'}
+        </tbody>
+      </table>
+      <h2>Lampiran Operasional: Penjabaran TP, Materi Pembelajaran, Metode, Media, Indikator &amp; Estimasi Waktu</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:5%;">No.</th>
+            <th style="width:18%;">Tujuan Jangka Pendek</th>
+            <th style="width:18%;">Materi Pembelajaran</th>
+            <th style="width:18%;">Aktivitas</th>
+            <th style="width:11%;">Metode</th>
+            <th style="width:10%;">Media</th>
+            <th style="width:13%;">Indikator</th>
+            <th style="width:7%;">Waktu</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${p.rancangan.items.length ? p.rancangan.items.map((i, idx) => `
+            <tr>
+              <td>${idx + 1}</td>
+              <td><strong>${esc(i.id)}:</strong> ${esc(i.tujuanPendek || '-')}</td>
+              <td>${esc(i.materi || '-').replace(/\n/g, '<br/>')}</td>
+              <td>${esc(i.aktivitas || '-')}</td>
+              <td>${esc(i.metode || '-')}</td>
+              <td>${esc(i.media || '-')}</td>
+              <td>${esc(i.indikator || '-')}</td>
+              <td>${esc(i.waktuSelesai || 'TBD')}</td>
+            </tr>
+          `).join('') : '<tr><td colspan="8">Belum ada penjabaran TP.</td></tr>'}
         </tbody>
       </table>
       <h2>Tim PPI &amp; Pengesahan</h2>
